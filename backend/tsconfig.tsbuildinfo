@@ -1,0 +1,1 @@
+{"root":["./src/app.ts","./src/server.ts","./src/middlewares/authmiddleware.ts","./src/models/content.ts","./src/models/user.ts","./src/routes/authroutes.ts","./src/routes/brainroutes.ts","./src/routes/contentroutes.ts"],"version":"5.9.3"}
