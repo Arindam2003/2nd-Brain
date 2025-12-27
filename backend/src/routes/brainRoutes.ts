@@ -1,46 +1,41 @@
 import { nanoid } from "nanoid";
-import express, { Router } from "express";
-import Brain from "../models/brain.js";
+import express from "express";
 import authMiddleware from "../middlewares/authmiddleware.js";
+import Links from "../models/links.js";
+import Content from "../models/content.js";
+import User from "../models/user.js";
 
 const router = express.Router();
 
 // POST /api/brain/share
 router.post("/share", authMiddleware, async (req, res) => {
-    const { brainId, makePublic } = req.body; // user can choose public/private
-    console.log(brainId);
-    //@ts-ignore
-    console.log(req.userId);
-    
     try {
-        const brain = await Brain.findOne({ 
-            _id: brainId, 
-            //@ts-ignore
-            userId: req.userId });
-        if (!brain) return res.status(404).json({ message: "Brain not found" });
+        const { share } = req.body;
 
-        // Set public/private
-        brain.isPublic = makePublic;
+        if (share) {
+            const existing = await Links.findOne({ 
+                //@ts-ignore
+                userId: req.userId });
 
-        // Only generate a shareLink if public
-        if (makePublic && !brain.shareLink) {
-            brain.shareLink = nanoid(10);
-        } else if (!makePublic) {
-            //@ts-ignore
-            brain.shareLink = undefined; // remove previous link if made private
+            if (existing) {
+                return res.json({ hash: existing.hash });
+            }
+
+            const hash = nanoid(10);
+            await Links.create({ 
+                //@ts-ignore
+                userId: req.userId, hash });
+
+            return res.json({ hash });
+        } else {
+            await Links.deleteOne({ 
+                //@ts-ignore
+                userId: req.userId });
+            return res.json({ message: "Updated Shareable Link" });
         }
-
-        await brain.save();
-
-        res.json({
-            shareUrl: brain.isPublic
-                ? `https://your-app.com/brain/${brain.shareLink}`
-                : null,
-            isPublic: brain.isPublic,
-        });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ message: "Server error" });
+        return res.status(500).json({ message: "Server error" });
     }
 });
 
@@ -49,18 +44,31 @@ router.post("/share", authMiddleware, async (req, res) => {
 
 // GET /api/brain/:shareLink
 router.get("/:shareLink", async (req, res) => {
-    const { shareLink } = req.params;
+    const hash = req.params.shareLink;
 
     try {
-        const brain = await Brain.findOne({ shareLink, isPublic: true });
-        if (!brain) return res.status(404).json({ message: "Not found or private" });
+        const link = await Links.findOne({ hash });
+        if (!link) {
+            return res.status(404).json({ message: "Not found or private" });
+        }
 
-        res.json({ brain });
+        const content = await Content.find({ userId: link.userId });
+
+        const user = await User.findById(link.userId).select("username");
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        res.json({
+            username: user.username,
+            content,
+        });
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: "Server error" });
     }
 });
+
 
 
 export default router;
